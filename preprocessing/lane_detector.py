@@ -1,153 +1,147 @@
 import pretty_midi
 import numpy as np
 
-
 class LaneDetector:
     def __init__(self, lane_file="./lanes.txt"):
         with open(lane_file, "r") as f:
             self.allowed_lanes = [x.strip() for x in f.readlines()]
 
-    # -------------------------------------------
-    # 1) GM Program → Lane Mapping (Base rule)
-    # -------------------------------------------
-    GM_LANES = {
-        # Keys / Piano
-        **{p: "keys" for p in range(0, 8)},     # Acoustic → Honky-tonk
-        **{p: "keys" for p in range(16, 20)},   # Organ
-        **{p: "keys" for p in range(80, 88)},   # Synth Leads (soft)
-
-        # Pads
-        **{p: "pads" for p in range(88, 96)},   # Synth Pads
-
-        # Guitar
-        **{p: "guitar" for p in range(24, 32)},
-
-        # Bass
-        **{p: "bass" for p in range(32, 40)},
-
-        # Strings (real/orchestral)
-        **{p: "strings" for p in range(40, 48)},
-
-        # Brass
-        **{p: "brass" for p in range(56, 64)},
-
-        # Woodwinds
-        **{p: "woodwinds" for p in range(64, 72)},
-
-        # Synth FX / Sound effects
-        **{p: "fx" for p in range(96, 112)},
-    }
-
-    # -------------------------------------------
-    # 2) Track names → forced lane
-    # -------------------------------------------
-    NAME_KEYWORDS = {
-        "piano": "keys",
-        "epiano": "keys",
-        "keyboard": "keys",
-        "organ": "keys",
-
-        "bass": "bass",
-        "sub": "bass",
-
-        "guitar": "guitar",
-
-        "violin": "strings",
-        "viola": "strings",
-        "cello": "strings",
-        "string": "strings",
-
-        "brass": "brass",
-        "trumpet": "brass",
-        "trombone": "brass",
-
-        "sax": "woodwinds",
-        "flute": "woodwinds",
-        "clarinet": "woodwinds",
-
-        "drum": "drums",
-        "kick": "drums",
-        "snare": "drums",
-        "percussion": "percussion",
-
-        "pad": "pads",
-        "synth": "synth",
-        "lead": "synth",
-
-        "fx": "fx"
-    }
-
-    # -------------------------------------------
-    # Utility: Detect polyphony (notes per second)
-    # -------------------------------------------
-    def estimate_polyphony(self, instrument):
-        if len(instrument.notes) == 0:
+    # ---------------------------
+    # Feature utilities
+    # ---------------------------
+    def estimate_polyphony(self, inst):
+        if len(inst.notes) == 0:
             return 0
-        notes = instrument.notes
-        times = [n.start for n in notes]
-        duration = max(times) - min(times) + 1e-5
-        return len(notes) / duration  # notes per second
+        duration = inst.notes[-1].end - inst.notes[0].start + 1e-5
+        return len(inst.notes) / duration
 
-    # -------------------------------------------
-    # Utility: pitch statistics
-    # -------------------------------------------
-    def pitch_stats(self, instrument):
-        if len(instrument.notes) == 0:
-            return (60, 0)  # middle C, dummy
-        pitches = np.array([n.pitch for n in instrument.notes])
-        return pitches.mean(), pitches.std()
+    def pitch_stats(self, inst):
+        if len(inst.notes) == 0:
+            return (60, 0, 60, 60)
+        pitches = np.array([n.pitch for n in inst.notes])
+        return pitches.mean(), pitches.std(), pitches.min(), pitches.max()
 
-    # -------------------------------------------
-    # MAIN LANE DETECTION
-    # -------------------------------------------
+    def duration_stats(self, inst):
+        if len(inst.notes) == 0:
+            return (0, 0)
+        durations = np.array([n.end - n.start for n in inst.notes])
+        return durations.mean(), durations.std()
+
+    # ---------------------------
+    # MAIN lane detection
+    # ---------------------------
     def detect(self, midi: pretty_midi.PrettyMIDI):
         lanes_found = []
 
         for inst in midi.instruments:
 
-            # 1) Detect DRUMS
+            # DRUMS → direct classification
             if inst.is_drum:
-                if "drums" in self.allowed_lanes:
-                    lanes_found.append("drums")
+                lanes_found.append("drums")
                 continue
 
-            # 2) GM Program-based lane
-            lane = self.GM_LANES.get(inst.program, None)
+            # Scoring dictionary (per instrument)
+            scores = {
+                "keys": 0,
+                "pads": 0,
+                "guitar": 0,
+                "bass": 0,
+                "strings": 0,
+                "brass": 0,
+                "woodwinds": 0,
+                "synth": 0,
+                "fx": 0,
+                "percussion": 0,
+                "other": 0
+            }
 
-            # 3) Track name override
-            if inst.name:
-                name_lower = inst.name.lower()
-                for kw, ln in self.NAME_KEYWORDS.items():
-                    if kw in name_lower:
-                        lane = ln
+            program = inst.program
+            name = inst.name.lower() if inst.name else ""
 
-            # 4) Behavior heuristics
-            pitch_mean, pitch_std = self.pitch_stats(inst)
+            # Extract features
             poly = self.estimate_polyphony(inst)
+            dur_mean, dur_std = self.duration_stats(inst)
+            pitch_mean, pitch_std, pitch_min, pitch_max = self.pitch_stats(inst)
 
-            # Bass correction
-            if pitch_mean < 50:
-                lane = "bass"
+            # ---------------------------
+            # 1) GM Program scoring
+            # ---------------------------
+            if 0 <= program <= 7 or 16 <= program <= 19:
+                scores["keys"] += 3
+            if 88 <= program <= 95:
+                scores["pads"] += 3
+            if 80 <= program <= 87:
+                scores["synth"] += 3
+            if 24 <= program <= 31:
+                scores["guitar"] += 3
+            if 32 <= program <= 39:
+                scores["bass"] += 4
+            if 40 <= program <= 47:
+                scores["strings"] += 4
+            if 56 <= program <= 63:
+                scores["brass"] += 4
+            if 64 <= program <= 71:
+                scores["woodwinds"] += 3
+            if 96 <= program <= 111:
+                scores["fx"] += 4
 
-            # Keys / pad / string correction using polyphony
-            if poly > 4 and lane in [None, "keys", "pads"]:
-                lane = "pads"  # many sustained notes → pads
+            # ---------------------------
+            # 2) Track name scoring
+            # ---------------------------
+            name_map = {
+                "piano": "keys", "epiano": "keys", "keyboard": "keys", "organ": "keys",
+                "pad": "pads", "synth": "synth", "lead": "synth",
+                "bass": "bass", "sub": "bass",
+                "guitar": "guitar",
+                "viol": "strings", "cello": "strings", "string": "strings",
+                "brass": "brass", "trumpet": "brass",
+                "sax": "woodwinds", "flute": "woodwinds",
+                "fx": "fx", "perc": "percussion"
+            }
 
-            # Lead synth correction
-            if pitch_mean > 70 and poly < 2 and lane is None:
-                lane = "synth"
+            for kw, ln in name_map.items():
+                if kw in name:
+                    scores[ln] += 3
 
-            # If still undefined, fallback
-            if lane is None:
-                lane = "other"
+            # ---------------------------
+            # 3) Heuristic scoring
+            # ---------------------------
+            # Bass (strong rule)
+            if pitch_min < 45:
+                scores["bass"] += 5
 
-            # Ensure it's allowed
-            if lane in self.allowed_lanes:
-                lanes_found.append(lane)
-            else:
-                lanes_found.append("other")
+            # Pads: long sustained notes + polyphony
+            if dur_mean > 0.5 and poly > 3:
+                scores["pads"] += 3
 
-        # Deduplicate + sort
-        lanes_found = sorted(list(set(lanes_found)))
+            # Strings: long notes but acoustic range
+            if 40 <= program <= 47 and dur_mean > 0.3:
+                scores["strings"] += 2
 
-        return lanes_found
+            # Lead synth: high pitch + monophonic + short notes
+            if pitch_mean > 72 and poly < 2 and dur_mean < 0.25:
+                scores["synth"] += 3
+
+            # Short jittery sounds → FX
+            if pitch_std > 18 or dur_mean < 0.1:
+                scores["fx"] += 1
+
+            # Few notes → fallback to other
+            if len(inst.notes) < 4:
+                scores["other"] += 2
+
+            # ---------------------------
+            # Choose best lane for THIS instrument
+            # ---------------------------
+            best_lane = max(scores, key=scores.get)
+
+            # Validate
+            if best_lane not in self.allowed_lanes:
+                best_lane = "other"
+
+            lanes_found.append(best_lane)
+
+        # ---------------------------
+        # Return unique list of lanes
+        # ---------------------------
+        return sorted(list(set(lanes_found)))

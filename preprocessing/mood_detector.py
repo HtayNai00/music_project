@@ -6,6 +6,9 @@ class MoodDetector:
         with open(mood_file, "r") as f:
             self.allowed_moods = [x.strip() for x in f.readlines()]
 
+    # ------------------------------------
+    # Extract symbolic features from MIDI
+    # ------------------------------------
     def extract_basic_features(self, midi):
         notes = [n for inst in midi.instruments for n in inst.notes]
 
@@ -27,7 +30,7 @@ class MoodDetector:
         duration = midi.get_end_time() or 1.0
         density = len(notes) / duration
 
-        # Polyphony
+        # Polyphony: overlapping notes
         notes_sorted = sorted(notes, key=lambda n: n.start)
         overlap = 0
         for i in range(1, len(notes)):
@@ -48,77 +51,118 @@ class MoodDetector:
             "duration_std": float(durations.std()),
         }
 
-    def detect(self, midi: pretty_midi.PrettyMIDI):
-        f = self.extract_basic_features(midi)
+    # ------------------------------------
+    # Scoring-Based Mood Detection (Top 2)
+    # ------------------------------------
+    def detect(self, midi):
 
-        v = f["avg_vel"]
-        t = f["tempo"]
-        d = f["density"]
+        f = self.extract_basic_features(midi)
+        v  = f["avg_vel"]
+        t  = f["tempo"]
+        d  = f["density"]
         pr = f["pitch_range"]
-        p = f["polyphony"]
+        p  = f["polyphony"]
         ds = f["duration_std"]
 
-        # ----------- RULE SET -----------
-        # Very expressive & covers 20 moods
+        # Supported moods
+        moods = [
+            "energetic","epic","romantic","calm","melancholic","sad",
+            "dark","dreamy","aggressive","groovy","hopeful","peaceful",
+            "tense","uplifting","neutral"
+        ]
+        scores = {m: 0 for m in moods}
 
-        # High intensity, fast, loud
-        if v > 90 and t > 140:
-            mood = "energetic"
+        # ----------------------------
+        # Scoring Logic
+        # ----------------------------
 
-        # Epic (fast OR dense OR wide pitch)
-        elif t > 140 or d > 8 or pr > 40:
-            mood = "epic"
+        # TEMPO
+        if t > 150:
+            scores["energetic"] += 3
+            scores["epic"] += 2
+            scores["uplifting"] += 2
+        elif 120 < t <= 150:
+            scores["energetic"] += 1
+            scores["uplifting"] += 1
+            scores["groovy"] += 1
+        elif t < 80:
+            scores["sad"] += 2
+            scores["calm"] += 2
+            scores["dreamy"] += 1
+            scores["melancholic"] += 1
 
-        # Romantic (soft, legato, medium tempo, high polyphony)
-        elif v < 80 and p > 3 and t < 120:
-            mood = "romantic"
+        # VELOCITY (intensity)
+        if v > 100:
+            scores["aggressive"] += 2
+            scores["energetic"] += 1
+        elif 85 < v <= 100:
+            scores["energetic"] += 2
+            scores["uplifting"] += 1
+            scores["hopeful"] += 1
+        elif v < 70:
+            scores["sad"] += 1
+            scores["melancholic"] += 1
+            scores["calm"] += 1
+            scores["peaceful"] += 1
 
-        # Calm, peaceful (low density + soft)
-        elif v < 60 and d < 2:
-            mood = "calm"
+        # PITCH RANGE
+        if pr > 40:
+            scores["epic"] += 2
+            scores["hopeful"] += 1
+        elif pr < 20:
+            scores["melancholic"] += 2
+            scores["sad"] += 1
+            scores["dark"] += 1
 
-        # Melancholic (soft + medium tempo + narrow pitch range)
-        elif v < 70 and pr < 20:
-            mood = "melancholic"
+        # DENSITY
+        if d > 8:
+            scores["epic"] += 2
+            scores["energetic"] += 1
+            scores["aggressive"] += 1
+        elif 4 < d <= 8:
+            scores["groovy"] += 1
+            scores["tense"] += 1
+        elif d < 2:
+            scores["calm"] += 2
+            scores["peaceful"] += 1
 
-        # Sad (soft + slow)
-        elif v < 60 and t < 90:
-            mood = "sad"
+        # POLYPHONY
+        if p > 3:
+            scores["romantic"] += 2
+            scores["epic"] += 1
+        elif p < 1:
+            scores["peaceful"] += 2
 
-        # Dark (low pitch or narrow pitch range + heavy)
-        elif pr < 20 and v < 80 and d > 4:
-            mood = "dark"
+        # DURATION STD (legato vs staccato)
+        if ds > 0.2:
+            scores["dreamy"] += 2
+            scores["romantic"] += 1
+        elif ds < 0.05:
+            scores["tense"] += 1
 
-        # Dreamy (slow tempo + long durations)
-        elif t < 100 and ds > 0.2:
-            mood = "dreamy"
+        # ----------------------------
+        # Pick Top 2 Moods
+        # ----------------------------
 
-        # Aggressive (loud + dense)
-        elif v > 100 and d > 6:
-            mood = "aggressive"
+        # If all zero → neutral
+        if max(scores.values()) == 0:
+            return ["neutral"]
 
-        # Groovy (medium tempo + rhythmic density)
-        elif 90 < t < 130 and 3 < d < 7:
-            mood = "groovy"
+        # Sort by score (high → low)
+        sorted_moods = sorted(scores.items(), key=lambda x: x[1], reverse=True)
 
-        # Hopeful (bright + medium tempo + wide pitch)
-        elif v > 80 and pr > 25 and t > 100:
-            mood = "hopeful"
+        # Extract top 2
+        top2 = [m for (m, s) in sorted_moods[:2]]
 
-        # Peaceful (low polyphony + soft)
-        elif p < 1 and v < 70 and t < 120:
-            mood = "peaceful"
+        # Filter only allowed moods
+        top2 = [m for m in top2 if m in self.allowed_moods]
 
-        # Tense (high density + narrow pitch)
-        elif d > 6 and pr < 20:
-            mood = "tense"
+        # If nothing valid → neutral
+        if len(top2) == 0:
+            return ["neutral"]
 
-        # Uplifting (bright + fast)
-        elif v > 85 and t > 130:
-            mood = "uplifting"
+        # If only one mood passed → add neutral
+        if len(top2) == 1:
+            top2.append("neutral")
 
-        else:
-            mood = "neutral"
-
-        # If mood not in list → downgrade
-        return mood if mood in self.allowed_moods else "neutral"
+        return top2
