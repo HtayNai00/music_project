@@ -1,0 +1,185 @@
+# --- POP / MODERN POP ---
+pop
+electropop
+synthpop
+hyperpop
+bedroom_pop
+dream_pop
+indie_pop
+alt_pop
+kpop
+jpop
+cpop
+mandopop
+cantopop
+citypop
+
+# --- EDM / ELECTRONIC / DANCE ---
+edm
+house
+deep_house
+progressive_house
+electro_house
+future_house
+future_bass
+bass_house
+trance
+psy_trance
+techno
+minimal_techno
+hard_techno
+dubstep
+riddim_dubstep
+melodic_dubstep
+drum_and_bass
+liquid_dnb
+neurofunk
+garage
+future_garage
+breakbeat
+hardstyle
+phonk
+phonk_house
+hardwave
+synthwave
+retrowave
+chillwave
+vaporwave
+downtempo
+ambient_electronic
+idm
+glitch
+lofi
+
+# --- HIP-HOP / RAP / R&B ---
+hiphop
+rap
+trap
+boom_bap
+drill
+uk_drill
+memphis_rap
+phonk_rap
+cloud_rap
+mumble_rap
+rnb
+neo_soul
+
+# --- ROCK / METAL ---
+rock
+alternative_rock
+indie_rock
+punk
+post_punk
+metal
+heavy_metal
+death_metal
+black_metal
+emo
+grunge
+
+# --- JAZZ / BLUES ---
+jazz
+smooth_jazz
+fusion_jazz
+lofi_jazz
+blues
+soul
+funk
+groove
+
+# --- CLASSICAL / ORCHESTRAL ---
+classical
+baroque
+romantic_classical
+modern_classical
+piano_solo
+orchestral
+chamber_music
+cinematic
+film_score
+game_music
+epic_music
+
+# --- WORLD / TRADITIONAL / CULTURAL ---
+
+# Burmese / Myanmar
+burmese_traditional
+myanmar_folk
+shan_folk
+kayin_folk
+kachin_folk
+chin_folk
+mon_folk
+
+# Japanese
+japanese_folk
+enka
+shamisen_music
+taiko_drumming
+anime_music
+
+# Chinese
+chinese_traditional
+guqin
+erhu_music
+pipa_music
+cantonese_pop
+mandarin_ballad
+
+# Korean
+korean_traditional
+trot
+
+# South / Southeast Asia
+thai_traditional
+thai_pop
+vietnamese_folk
+indian_classical
+bollywood
+gamelan
+balinese_traditional
+
+# Middle East / Mediterranean / Africa
+arabic_traditional
+turkish_classical
+persian_classical
+rai
+afrobeat
+afropop
+highlife
+
+# Latin / Caribbean
+latin_pop
+reggaeton
+salsa
+bachata
+bossa_nova
+samba
+cumbia
+dancehall
+
+# --- ACOUSTIC / FOLK ---
+acoustic
+folk
+country
+bluegrass
+americana
+singer_songwriter
+
+# --- AMBIENT / EXPERIMENTAL ---
+ambient
+dark_ambient
+space_ambient
+drone
+noise
+experimental
+minimalism
+soundscape
+
+# --- OTHERS ---
+lofi_chill
+chillhop
+meditation_music
+nature_sound
+

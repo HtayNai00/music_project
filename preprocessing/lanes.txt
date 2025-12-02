@@ -1,0 +1,15 @@
+keys
+bass
+drums
+percussion
+guitar
+strings
+woodwinds
+brass
+pads
+synth
+lead_vocal
+backing_vocal
+fx
+other
+
