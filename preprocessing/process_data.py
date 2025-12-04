@@ -45,7 +45,7 @@ def process():
         json_path = os.path.join(RAW_JSON, fn.replace(".mid", ".json"))
         out_path = os.path.join(OUT_DIR, fn.replace(".mid", ".txt"))
 
-        genre = detect_genre_from_path(fn)
+        genre = detect_genre_from_path(fn)  # genre = genre_classifier.predict(midi_path)
 
         # -------------------------------------------
         # Step 1 — Create JSON (mood, lanes, genre)
